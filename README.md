@@ -1,1 +1,89 @@
-# Deep-Learning-Derived-Bone-Mineral-Density-and-Longitudinal-Brain-Aging
+# Deep Learning-Derived Bone Mineral Density and Longitudinal White Matter Microstructure and Cognitive Decline: MESA
+
+Analysis code for: *Deep Learning-Derived Bone Mineral Density and Longitudinal White Matter Microstructure and Cognitive Decline: MESA*
+
+## Overview
+
+This repository contains the statistical analysis pipeline examining whether baseline thoracic vertebral bone mineral density (vBMD), derived from non-contrast chest CT using a validated deep learning algorithm (TotalSegmentator v2, nnU-Net), is associated with longitudinal changes in white matter integrity, white matter hyperintensity burden, and cognitive function in the Multi-Ethnic Study of Atherosclerosis (MESA).
+
+Baseline vBMD (T1–T10, Exam 6: 2016–2018) was related to repeated brain MRI and cognitive assessments through Exam 7 (2022–2024) using linear mixed-effects models with inverse probability weighting and multiple imputation.
+
+## Outcomes
+
+Twenty prespecified white matter outcomes and five cognitive measures were analyzed:
+
+- **White matter hyperintensities** (10 regions): Total WM, corpus callosum, deep WM, frontal, occipital, parietal, temporal, fornix, ALIC, PLIC. Log-transformed WMH volumes from FLAIR-based deep learning segmentation.
+- **Fractional anisotropy** (10 regions): Total WM and matching regional measures from DTI. Z-standardized for modeling.
+- **Cognitive** (5 measures): Global Cognitive Composite (GCC), CASI, Digit Symbol Coding, Digit Span Forward, Digit Span Backward. GCC re-standardized; CASI log-transformed.
+
+## Scripts
+
+The analysis runs as a four-script pipeline. Each script depends on the outputs of the previous one.
+
+| Script | Purpose |
+|--------|---------|
+| `00_mice_imputation.R` | Multiple imputation (MICE, m=10, 20 iterations) for missing covariates with convergence diagnostics |
+| `01_data_preparation.R` | Z-scoring, vBMD quartile creation, subgroup indicator variables, long-format data assembly |
+| `02_ipw_weights.R` | Inverse probability weighting for differential attrition (outcome-specific weights) |
+| `03_unified_analysis.R` | Mixed-effects models, Rubin's Rules pooling, subgroup/interaction/sensitivity analyses, Excel output |
+
+### Running the pipeline
+
+```r
+source("00_mice_imputation.R")   # ~10-15 min
+source("01_data_preparation.R")  # ~1 min
+source("02_ipw_weights.R")       # ~2-3 min
+source("03_unified_analysis.R")  # ~30-60 min (25 outcomes × multiple analyses)
+```
+
+All output is written to `outputs/` (created automatically).
+
+## Statistical Methods
+
+- **Missing data**: Multiple imputation by chained equations (MICE; 10 imputations, 20 iterations). Predictive mean matching for continuous variables, polytomous regression for ordinal, logistic regression for binary.
+- **Attrition**: Inverse probability weighting from outcome-specific logistic regression models predicting Exam 7 participation.
+- **Primary models**: Linear mixed-effects models with random participant intercepts. The primary estimand is the vBMD × time interaction, interpreted as the difference in annual outcome change per unit higher baseline vBMD. Results pooled across imputations via Rubin's rules.
+- **Covariates**: Age, sex, race/ethnicity, education, site, APOE-ε4, BMI, total cholesterol, hypertension, diabetes (3-level), smoking (pack-years), alcohol, physical activity, eGFR, HRT, antidepressant-defined depression, and medications (antiresorptives, benzodiazepines, acetylcholinesterase inhibitors, oral corticosteroids). WMH models additionally adjust for intracranial volume. All continuous covariates z-standardized.
+- **Multiple comparisons**: Benjamini–Hochberg FDR correction applied separately to WMH and FA outcome families.
+- **Sensitivity analyses**: Complete-case analysis and unweighted (non-IPW) models.
+- **Effect modification**: Prespecified three-way interaction tests (vBMD × time × modifier) for sex, APOE-ε4, and metabolic syndrome components (hypertension, diabetes, HDL, waist circumference, triglycerides). Subgroup stratification conducted where interaction p < 0.10. Gender-specific median splits used for HDL and waist circumference.
+
+## Dependencies
+
+```r
+install.packages(c("tidyverse", "mice", "VIM", "openxlsx", "pROC",
+                    "lme4", "lmerTest", "car", "broom.mixed",
+                    "readxl", "ggplot2", "gridExtra"))
+```
+
+## Directory Structure
+
+```
+project_root/
+├── datasets/                    # Data files (not included)
+│   ├── dataset1_baseline_clinical.csv
+│   ├── dataset2_cognitive_outcomes.csv
+│   ├── dataset3_brain_roi_volumes.csv
+│   ├── dataset4_brain_fa.csv
+│   ├── dataset5_brain_wmh.csv
+│   ├── dataset7_bmd.csv
+│   ├── combined_outcomes_wide.csv
+│   ├── gcc.xlsx
+│   ├── casi.xlsx
+│   ├── dsymscr.xlsx
+│   └── digit_span.xlsx
+├── 00_mice_imputation.R
+├── 01_data_preparation.R
+├── 02_ipw_weights.R
+├── 03_unified_analysis.R
+├── README.md
+└── outputs/                     # Generated by scripts
+    ├── mice/
+    ├── data_prepared/
+    ├── ipw_weights/
+    └── unified_analysis/
+```
+
+## Data Availability
+
+MESA data are available through the MESA Coordinating Center. Investigators can request access at [https://www.mesa-nhlbi.org](https://www.mesa-nhlbi.org). Vertebral BMD was derived from Exam 6 non-contrast chest CT using a validated phantom-based HU calibration model with deep learning segmentation ([https://github.com/qahathaway/vBMD](https://github.com/qahathaway/vBMD)). WMH volumes were calculated from FLAIR images using DeepMRSeg ([https://github.com/CBICA/DeepMRSeg](https://github.com/CBICA/DeepMRSeg)). To reproduce, place data files in a `datasets/` directory at the project root.
